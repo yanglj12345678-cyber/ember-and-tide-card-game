@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ember &amp; Tide — a card duel</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:radial-gradient(1200px 700px at 50% -10%,#2b4a67,#0d1b2a 60%,#081220);color:#f3e9d2;min-height:100vh;overflow-x:hidden}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 20px 28px}
+h1{margin:0;font-size:44px;letter-spacing:2px;text-align:center;text-shadow:0 3px 18px #000}
+.sub{text-align:center;opacity:.85;margin:6px 0 14px;font-style:italic}
+.bar{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;background:rgba(255,255,255,.06);border:1px solid rgba(255,233,190,.25);border-radius:14px;padding:10px 16px;font-size:18px}
+.bar b{color:#ffd98a}.life{font-size:22px}
+.zone{margin-top:14px}.zone h2{margin:0 0 8px;font-size:17px;letter-spacing:3px;text-transform:uppercase;opacity:.8}
+.hand{display:flex;gap:14px;flex-wrap:wrap;min-height:196px}
+.card{width:150px;height:196px;border-radius:16px;padding:12px;position:relative;cursor:pointer;transition:transform .18s,box-shadow .18s;border:2px solid rgba(255,255,255,.35);box-shadow:0 10px 24px rgba(0,0,0,.45);user-select:none}
+.card:hover{transform:translateY(-10px) rotate(-1deg)}
+.card.ember{background:linear-gradient(160deg,#8a2b1d,#c65a2e 55%,#e8a04c)}
+.card.tide{background:linear-gradient(160deg,#14486b,#1f7a8c 55%,#57b8a2)}
+.card.stone{background:linear-gradient(160deg,#4a4a55,#7a7a68 55%,#b8b08a)}
+.card.gale{background:linear-gradient(160deg,#3d2b63,#6a4a9e 55%,#a87fd0)}
+.card.disabled{filter:grayscale(.7) brightness(.65);cursor:not-allowed}
+.card.back{background:repeating-linear-gradient(45deg,#1c3550,#1c3550 10px,#24466b 10px,#24466b 20px);display:flex;align-items:center;justify-content:center;font-size:54px;cursor:default}
+.cost{position:absolute;top:8px;left:8px;width:34px;height:34px;border-radius:50%;background:#10263d;border:2px solid #ffd98a;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:19px}
+.suit{position:absolute;top:8px;right:12px;font-size:26px}
+.name{margin-top:44px;font-size:20px;font-weight:bold;line-height:1.15;min-height:46px}
+.text{font-size:14.5px;line-height:1.35;opacity:.95}
+.pow{position:absolute;bottom:10px;right:12px;font-size:26px;font-weight:bold}.pow small{font-size:12px;letter-spacing:1px}
+.key{position:absolute;bottom:10px;left:12px;opacity:.75;font-size:13px;border:1px solid rgba(255,255,255,.5);border-radius:5px;padding:1px 6px}
+.log{margin-top:16px;background:rgba(0,0,0,.35);border-radius:12px;padding:12px 16px;min-height:74px;font-size:17px;line-height:1.5}
+.controls{display:flex;gap:12px;justify-content:center;margin-top:16px}
+button{font-family:inherit;font-size:19px;padding:12px 30px;border-radius:999px;border:2px solid #ffd98a;background:#173a5c;color:#ffe9bd;cursor:pointer}
+button:hover{background:#1f4c78}button:disabled{opacity:.45;cursor:not-allowed}
+.overlay{position:fixed;inset:0;background:rgba(4,12,22,.88);display:flex;align-items:center;justify-content:center;z-index:9}
+.panel{text-align:center;max-width:640px;padding:44px 48px;border:2px solid #ffd98a;border-radius:24px;background:linear-gradient(170deg,#16324f,#0b1e33);box-shadow:0 30px 80px #000}
+.panel h1{font-size:58px}.panel p{font-size:19px;line-height:1.6}
+.hidden{display:none!important}.flash{animation:flash .5s}@keyframes flash{0%{transform:scale(1.06)}100%{transform:scale(1)}}
+</style></head><body>
+<div class="overlay" id="title"><div class="panel">
+<h1>🔥 Ember &amp; Tide 🌊</h1>
+<p>An original card duel. You and the Tide Warden each hold <b>30 life</b>.<br>
+Every turn your energy refills and grows by one. Play cards with mouse or keys <b>1–5</b>: strike, shield, heal, and draw. Reduce the Warden to zero before the tide takes you.</p>
+<button id="start">Begin the duel</button></div></div>
+<div class="overlay hidden" id="end"><div class="panel"><h1 id="endTitle"></h1><p id="endText"></p><button id="again">Play again</button></div></div>
+<div class="wrap">
+<h1>🔥 Ember &amp; Tide 🌊</h1><div class="sub">strike · shield · heal · outlast the Warden</div>
+<div class="bar"><span>🌊 Tide Warden <b class="life" id="foeLife">30</b> ❤ · 🛡 <b id="foeShield">0</b></span><span>Turn <b id="turn">1</b></span><span>⚡ Energy <b id="energy">3/3</b></span><span>You <b class="life" id="myLife">30</b> ❤ · 🛡 <b id="myShield">0</b></span></div>
+<div class="zone"><h2>Warden's hand</h2><div class="hand" id="foeHand"></div></div>
+<div class="zone"><h2>Your hand — click a card or press 1–5</h2><div class="hand" id="myHand"></div></div>
+<div class="log" id="log">The tide is rising…</div>
+<div class="controls"><button id="endTurn">End turn ⏎</button><button id="restart">Restart</button></div>
+</div>
+<script>
+const DECK=[
+ {n:'Ember Lance',s:'ember',i:'🔥',c:2,p:6,d:6,t:'Strike the Warden for 6.'},
+ {n:'Cinder Sprite',s:'ember',i:'✨',c:1,p:3,d:3,t:'Strike for 3. Draw a card.',draw:1},
+ {n:'Pyre Giant',s:'ember',i:'🌋',c:5,p:12,d:12,t:'Strike for 12.'},
+ {n:'Tide Mender',s:'tide',i:'🌊',c:2,p:5,t:'Heal yourself for 5.',heal:5},
+ {n:'Deep Current',s:'tide',i:'🌀',c:1,p:0,t:'Draw 2 cards.',draw:2},
+ {n:'Maelstrom',s:'tide',i:'🌪️',c:4,p:8,d:8,t:'Strike for 8. Heal 3.',heal:3},
+ {n:'Stone Aegis',s:'stone',i:'🛡️',c:2,p:7,t:'Gain 7 shield.',shield:7},
+ {n:'Granite Wall',s:'stone',i:'🧱',c:3,p:11,t:'Gain 11 shield.',shield:11},
+ {n:'Gale Dancer',s:'gale',i:'🍃',c:2,p:4,d:4,t:'Strike for 4. Gain 3 shield.',shield:3},
+ {n:'Storm Herald',s:'gale',i:'⚡',c:4,p:9,d:9,t:'Strike for 9. Draw a card.',draw:1},
+];
+let S;
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function newDeck(){return shuffle([...DECK,...DECK,...DECK].map(x=>({...x})))}
+function reset(){S={turn:1,energy:3,maxE:3,me:{life:30,shield:0,hand:[],deck:newDeck()},foe:{life:30,shield:0,hand:[],deck:newDeck()},busy:false,over:false};
+ for(let k=0;k<5;k++){draw(S.me);draw(S.foe)} log('Your move. Spend energy wisely — unspent energy is lost.');render()}
+function draw(w){if(w.deck.length===0)w.deck=newDeck();if(w.hand.length<7)w.hand.push(w.deck.pop())}
+function log(m){document.getElementById('log').innerHTML=m}
+function hurt(w,amt){const absorbed=Math.min(w.shield,amt);w.shield-=absorbed;w.life-=(amt-absorbed);return amt-absorbed}
+function render(){
+ document.getElementById('foeLife').textContent=Math.max(0,S.foe.life);
+ document.getElementById('myLife').textContent=Math.max(0,S.me.life);
+ document.getElementById('foeShield').textContent=S.foe.shield;
+ document.getElementById('myShield').textContent=S.me.shield;
+ document.getElementById('turn').textContent=S.turn;
+ document.getElementById('energy').textContent=S.energy+'/'+S.maxE;
+ document.getElementById('foeHand').innerHTML=S.foe.hand.map(()=>'<div class="card back">🌊</div>').join('');
+ document.getElementById('myHand').innerHTML=S.me.hand.map((c,i)=>
+  `<div class="card ${c.s} ${c.c>S.energy||S.busy?'disabled':''}" onclick="play(${i})">
+   <div class="cost">${c.c}</div><div class="suit">${c.i}</div><div class="name">${c.n}</div>
+   <div class="text">${c.t}</div><div class="key">${i+1}</div>
+   <div class="pow">${c.p||''}<small>${c.p?' PWR':''}</small></div></div>`).join('');
+ document.getElementById('endTurn').disabled=S.busy||S.over;
+}
+function checkEnd(){if(S.foe.life<=0||S.me.life<=0){S.over=true;const win=S.foe.life<=0;
+ document.getElementById('endTitle').textContent=win?'🏆 Victory!':'🌊 Defeat';
+ document.getElementById('endText').textContent=win?`The Warden falls on turn ${S.turn}. The ember endures — you win with ${Math.max(0,S.me.life)} life to spare.`:`The tide claims you on turn ${S.turn}. Shuffle up and duel again.`;
+ document.getElementById('end').classList.remove('hidden');render();return true}return false}
+function play(i){if(S.busy||S.over)return;const c=S.me.hand[i];if(!c||c.c>S.energy)return;
+ S.energy-=c.c;S.me.hand.splice(i,1);let msg=`You play <b>${c.n}</b> ${c.i}.`;
+ if(c.d)msg+=` It hits for ${hurt(S.foe,c.d)}.`
+ if(c.shield){S.me.shield+=c.shield;msg+=` +${c.shield} shield.`}
+ if(c.heal){S.me.life=Math.min(30,S.me.life+c.heal);msg+=` Heal ${c.heal}.`}
+ if(c.draw){for(let k=0;k<c.draw;k++)draw(S.me);msg+=` Draw ${c.draw}.`}
+ log(msg);render();checkEnd()}
+function foeTurn(){S.busy=true;render();let e=Math.min(3+S.turn,10);const msgs=[];
+ const step=()=>{const playable=S.foe.hand.map((c,i)=>[c,i]).filter(([c])=>c.c<=e).sort((a,b)=>b[0].p-a[0].p);
+  if(!playable.length||S.me.life<=0){log(msgs.join(' ')||'The Warden bides its time.');
+   if(!checkEnd()){S.turn++;S.maxE=Math.min(3+S.turn-1,10);S.energy=S.maxE;S.me.shield=0;draw(S.me);S.busy=false;
+    log((msgs.join(' ')+' ')+`<b>Turn ${S.turn}.</b> Your energy refills to ${S.energy}.`);render()}return}
+  const[c,i]=playable[0];e-=c.c;S.foe.hand.splice(i,1);let m=`Warden plays <b>${c.n}</b> ${c.i}.`;
+  if(c.d)m+=` You take ${hurt(S.me,c.d)}.`;
+  if(c.shield){S.foe.shield+=c.shield;m+=` Warden +${c.shield} shield.`}
+  if(c.heal){S.foe.life=Math.min(30,S.foe.life+c.heal);m+=` Warden heals ${c.heal}.`}
+  if(c.draw)for(let k=0;k<c.draw;k++)draw(S.foe);
+  msgs.push(m);log(msgs.join(' '));render();setTimeout(step,650)};
+ setTimeout(step,650)}
+document.getElementById('endTurn').onclick=()=>{if(S.busy||S.over)return;S.foe.shield=0;draw(S.foe);foeTurn()};
+document.getElementById('restart').onclick=()=>{document.getElementById('end').classList.add('hidden');reset()};
+document.getElementById('again').onclick=()=>{document.getElementById('end').classList.add('hidden');reset()};
+document.getElementById('start').onclick=()=>{document.getElementById('title').classList.add('hidden');reset()};
+document.addEventListener('keydown',e=>{if(e.key>='1'&&e.key<='7')play(+e.key-1);if(e.key==='Enter')document.getElementById('endTurn').click()});
+reset();
+</script></body></html>
